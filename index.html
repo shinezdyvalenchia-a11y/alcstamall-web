@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#060913">
+  <title>AlcstaMall — Top Up, Produk Digital &amp; Pasar WTB</title>
+  <meta name="description" content="AlcstaMall (alcstamall.my.id) — Top up dan produk digital otomatis 24 jam, Pasar WTB langsung dari Telegram, Saldo Alcsta 1:1 Rupiah, dan cek daftar hitam.">
+  <meta property="og:title" content="AlcstaMall — Top Up, Produk Digital &amp; Pasar WTB">
+  <meta property="og:description" content="Top up otomatis 24 jam, Pasar WTB lengkap dengan auto-scan daftar hitam, dan layanan Telegram resmi lewat @CeXenon.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://alcstamall.my.id">
+  <meta property="og:image" content="https://alcstamall.my.id/assets/logo-alcstamall.png">
+  <link rel="icon" type="image/png" href="/assets/favicon-alcstamall.png">
+  <link rel="apple-touch-icon" href="/assets/favicon-alcstamall.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/liquid-glass.css?v=5">
+  <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-WKJXCRQS"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+  </script>
+</head>
+<body data-tab="mall">
+  <div class="ambient-backdrop" aria-hidden="true"></div>
+
+  <div id="top-announcement-bar" class="top-announcement-bar" role="region" aria-label="Pengumuman dan pengguna daring">
+    <div class="top-bar-inner">
+      <span class="top-bar-online tabular">
+        <span class="live-dot"></span>
+        <span data-svg="users"></span>
+        <strong id="presence-online-count">--</strong>
+        <span class="online-label">pengguna daring</span>
+      </span>
+      <span class="top-bar-sep desktop-only" aria-hidden="true">|</span>
+      <span id="presence-announcement-text" class="top-bar-text">Transaksi otomatis 24 jam aktif. Isi Saldo Alcsta biar checkout langsung jalan tanpa nunggu.</span>
+      <a id="presence-announcement-cta" class="top-bar-cta" href="#wallet">
+        <span id="presence-cta-label">Isi Saldo</span>
+        <span data-svg="arrowRight"></span>
+      </a>
+    </div>
+  </div>
+
+  <div class="app-shell">
+    <header class="glass topbar">
+      <a class="brand-mark" href="#mall" data-nav-tab="mall">
+        <img class="brand-badge-img" src="/assets/favicon-alcstamall.png" alt="Logo AlcstaMall">
+        <span class="brand-wordmark">AlcstaMall</span>
+        <span class="pill-badge badge-live mobile-only"><span class="live-dot"></span> Daring</span>
+      </a>
+
+      <label class="cmd-search desktop-only" aria-label="Pencarian cepat">
+        <span data-svg="search"></span>
+        <input id="global-search-input" type="search" placeholder="Cari produk, WTB, atau ID...">
+        <span class="cmd-kbd">Ctrl+K</span>
+      </label>
+
+      <nav class="nav-tabs desktop-only" aria-label="Navigasi utama">
+        <button class="nav-tab active" data-nav-tab="mall">Katalog</button>
+        <button class="nav-tab" data-nav-tab="wtb">Pasar WTB</button>
+        <button class="nav-tab" data-nav-tab="blacklist">Daftar Hitam</button>
+        <button class="nav-tab" data-nav-tab="wallet">Dompet</button>
+        <button class="nav-tab" data-nav-tab="orders">Pesanan</button>
+      </nav>
+
+      <div class="topbar-right">
+        <button id="nav-saldo-chip" class="status-chip desktop-only tabular" title="Dompet Saldo Alcsta">
+          <span data-svg="wallet"></span>
+          <span id="nav-saldo-val">Masuk</span>
+        </button>
+        <div class="status-chip desktop-only tabular" title="Status Kanal Pembayaran QRIS">
+          <span id="nav-slots-dot" class="live-dot"></span>
+          <span id="nav-slots-val">2/2 Siap</span>
+        </div>
+        <button id="btn-create-wtb" class="btn btn-primary btn-sm desktop-only">
+          <span data-svg="plus"></span> Buat WTB
+        </button>
+        <button id="btn-create-wtb-mobile" class="btn btn-primary btn-icon btn-sm mobile-only" aria-label="Buat permintaan WTB">
+          <span data-svg="plus"></span>
+        </button>
+        <button class="btn btn-icon btn-sm mobile-only" data-nav-tab="orders" aria-label="Lacak pesanan">
+          <span data-svg="bell"></span>
+        </button>
+      </div>
+    </header>
+
+    <main id="app-view" style="min-height:60vh"></main>
+
+    <footer id="app-footer" class="site-footer glass"></footer>
+  </div>
+
+  <div id="wtb-spoiler-root" aria-live="polite"></div>
+
+  <nav class="mobile-dock" aria-label="Navigasi bawah">
+    <button class="dock-btn active" data-dock-tab="mall">
+      <span data-svg="home"></span>
+      <span>Beranda</span>
+    </button>
+    <button class="dock-btn" data-dock-tab="wtb">
+      <span data-svg="tag"></span>
+      <span>WTB</span>
+    </button>
+    <button class="dock-btn" data-dock-tab="wallet">
+      <span data-svg="wallet"></span>
+      <span>Dompet</span>
+    </button>
+    <button class="dock-btn" data-dock-tab="blacklist">
+      <span data-svg="shield"></span>
+      <span>Periksa</span>
+    </button>
+  </nav>
+
+  <script src="/js/icons.js?v=7"></script>
+  <script src="/js/api.js?v=8"></script>
+  <script src="/js/presence.js?v=5"></script>
+  <script src="/js/blacklist.js?v=5"></script>
+  <script src="/js/mall.js?v=7"></script>
+  <script src="/js/wtb.js?v=5"></script>
+  <script src="/js/wtb_spoiler.js?v=5"></script>
+  <script src="/js/wallet.js?v=7"></script>
+  <script src="/js/footer.js?v=5"></script>
+  <script src="/js/app.js?v=7"></script>
+</body>
+</html>
