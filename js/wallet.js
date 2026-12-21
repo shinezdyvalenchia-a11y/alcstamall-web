@@ -222,14 +222,21 @@
 
     container.querySelector('#dep-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const amount = Number(new FormData(e.currentTarget).get('amount'));
+      const formEl = e.currentTarget;
+      const btn = formEl.querySelector('button[type="submit"]');
+      const amount = Number(new FormData(formEl).get('amount'));
+      if (btn) { btn.disabled = true; btn.textContent = 'Memuat QRIS...'; }
       try {
         const res = await request('/api/wallet/deposit', {
           method: 'POST',
           body: JSON.stringify({ amount })
         });
         window.MallUI.openPaymentRoom(res);
-      } catch (err) { toast(err.message, 'error'); }
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Isi Saldo'; }
+      }
     });
 
     container.querySelector('#wd-auto-form').addEventListener('submit', async (e) => {

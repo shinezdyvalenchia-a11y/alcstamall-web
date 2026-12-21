@@ -200,11 +200,18 @@
     }
 
     if (qrisTimerId) clearInterval(qrisTimerId);
+    if (window.__QRIS_POLL_ID) clearInterval(window.__QRIS_POLL_ID);
 
     const total = Number(order.total_bayar || 0);
     const totalStr = total.toLocaleString('id-ID');
     const uniqueStr = String(order.unique_code || 0).padStart(3, '0');
     const prefixStr = order.unique_code > 0 ? totalStr.slice(0, Math.max(0, totalStr.length - 3)) : totalStr;
+    const rawQrImg = String(order.qris_image_data || '');
+    const safeQrImg = (
+      rawQrImg.startsWith('data:image/svg+xml;base64,') ||
+      rawQrImg.startsWith('data:image/png;base64,') ||
+      rawQrImg.startsWith('data:image/jpeg;base64,')
+    ) ? rawQrImg : '';
 
     dlg.innerHTML = `
       <div class="flex items-center justify-between gap-2" style="margin-bottom:14px">
@@ -213,6 +220,13 @@
       </div>
       <h3 style="font-size:1.15rem;font-weight:800;margin-bottom:4px">Selesaikan Pembayaran</h3>
       <p class="text-xs muted" style="margin-bottom:14px">ID Pesanan: <strong class="tabular">${esc(order.order_id)}</strong> | Slot ${esc(order.slot_id || 1)}</p>
+
+      ${safeQrImg ? `
+        <div style="background:#ffffff;padding:12px;border-radius:16px;max-width:250px;margin:0 auto 14px;box-shadow:0 10px 28px rgba(0,0,0,0.34);text-align:center">
+          <img src="${esc(safeQrImg)}" alt="Kode QRIS Pembayaran" style="width:100%;height:auto;display:block;border-radius:8px">
+          <div style="color:#0f172a;font-size:0.72rem;font-weight:700;margin-top:6px">Pindai dengan aplikasi E-Wallet atau Mobile Banking</div>
+        </div>
+      ` : ''}
 
       <div class="pay-amount-box" style="margin-bottom:14px">
         <div class="text-xs muted" style="margin-bottom:4px">Total Pembayaran Persis (termasuk kode unik)</div>
@@ -228,7 +242,9 @@
       </div>
 
       <div id="qris-status-banner" class="glass-soft text-sm" style="padding:10px 14px;margin-bottom:14px">
-        Menunggu pembayaran masuk. Halaman pembayaran dibuka di tab baru agar bebas dari pembatasan bingkai.
+        ${safeQrImg
+          ? 'Menunggu pembayaran masuk. Pindai kode QRIS di atas atau buka halaman pembayaran di tab baru.'
+          : 'Menunggu pembayaran masuk. Klik tombol di bawah untuk membuka halaman QRIS di tab baru.'}
       </div>
       <div id="qris-review-slot" style="margin-bottom:12px"></div>
 
@@ -248,22 +264,50 @@
     const revSlot = dlg.querySelector('#qris-review-slot');
     const softEnd = Number(order.soft_expires_at || (Math.floor(Date.now() / 1000) + 90));
 
+    const stopTimers = () => {
+      if (qrisTimerId) { clearInterval(qrisTimerId); qrisTimerId = null; }
+      if (window.__QRIS_POLL_ID) { clearInterval(window.__QRIS_POLL_ID); window.__QRIS_POLL_ID = null; }
+    };
+
     qrisTimerId = setInterval(() => {
       const rem = Math.max(0, softEnd - Math.floor(Date.now() / 1000));
       const m = String(Math.floor(rem / 60)).padStart(2, '0');
       const s = String(rem % 60).padStart(2, '0');
       if (countdownEl) countdownEl.textContent = `${m}:${s}`;
       if (rem <= 0) {
-        clearInterval(qrisTimerId);
+        if (qrisTimerId) { clearInterval(qrisTimerId); qrisTimerId = null; }
         if (bannerEl) bannerEl.textContent = 'Batas waktu pembayaran berakhir. Sistem sedang memverifikasi ulang saldo slot sebelum melepaskan antrean.';
       }
     }, 500);
 
-    dlg.querySelector('#qris-close-btn').addEventListener('click', () => closeDialog(dlg));
+    window.__QRIS_POLL_ID = setInterval(async () => {
+      if (!dlg.open) { stopTimers(); return; }
+      try {
+        const stRes = await request(`/api/orders/${encodeURIComponent(order.order_id)}`);
+        const ord = stRes.order;
+        if (!ord || ord.status === 'WAITING_PAYMENT') return;
+        stopTimers();
+        if (bannerEl) {
+          bannerEl.style.borderColor = ord.status === 'SUCCESS' ? 'rgba(52,211,153,0.5)' : 'rgba(248,113,113,0.45)';
+          bannerEl.innerHTML = `<strong>${esc(ord.status)}:</strong> ${esc(ord.delivery_result || ord.sn_ref || 'Status pembayaran diperbarui.')}`;
+        }
+        if (ord.status === 'SUCCESS') {
+          toast('Pembayaran berhasil dikonfirmasi.', 'success');
+          if (order.order_kind === 'product' && revSlot) {
+            revSlot.innerHTML = buildReviewFormHtml(order.order_id, order.target_input || '');
+            bindReviewForm(revSlot, order.order_id);
+          }
+          if (window.WalletUI?.refreshMe) window.WalletUI.refreshMe();
+        }
+      } catch {}
+    }, 5000);
+
+    dlg.addEventListener('close', stopTimers, { once: true });
+    dlg.querySelector('#qris-close-btn').addEventListener('click', () => { stopTimers(); closeDialog(dlg); });
     dlg.querySelector('#qris-cancel-btn').addEventListener('click', async () => {
       try {
         await request(`/api/orders/${encodeURIComponent(order.order_id)}/cancel`, { method: 'POST' });
-        clearInterval(qrisTimerId);
+        stopTimers();
         toast('Pesanan telah dibatalkan dan slot pembayaran dilepaskan.', 'info');
         closeDialog(dlg);
       } catch (err) {
