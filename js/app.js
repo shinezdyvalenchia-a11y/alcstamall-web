@@ -31,11 +31,20 @@
     }
   }
 
+  function parsePayOrderIdFromUrl() {
+    const h = window.location.hash || '';
+    if (h.startsWith('#pay=')) {
+      return decodeURIComponent(h.slice('#pay='.length).split('&')[0]).trim();
+    }
+    return '';
+  }
+
   function initialTabFromUrl() {
     if (isWtbSubdomain) return 'wtb';
     const rawHash = (window.location.hash || '').replace(/^#/, '');
     const hash = rawHash.split('?')[0].toLowerCase();
     if (hash.startsWith('product=')) return 'mall';
+    if (hash.startsWith('pay=')) return 'pay';
     const mapped = hash === 'dompet' ? 'wallet' : hash;
     if (['mall', 'wtb', 'blacklist', 'wallet', 'orders'].includes(mapped)) return mapped;
     return 'mall';
@@ -59,7 +68,12 @@
   async function setTab(tab, opts = {}) {
     currentTab = tab;
     document.body.dataset.tab = tab;
-    if (window.location.hash !== `#${tab}`) {
+    if (tab === 'pay' && opts.orderId) {
+      const targetHash = `#pay=${encodeURIComponent(opts.orderId)}`;
+      if (window.location.hash !== targetHash) {
+        history.replaceState(null, '', targetHash);
+      }
+    } else if (tab !== 'pay' && window.location.hash !== `#${tab}`) {
       history.replaceState(null, '', `#${tab}`);
     }
 
@@ -76,6 +90,7 @@
     const view = document.getElementById('app-view');
     if (!view) return;
     if (tab === 'mall') await window.MallUI.renderMallView(view);
+    else if (tab === 'pay') await window.MallUI.renderPayView(view, opts.orderId || parsePayOrderIdFromUrl(), opts.preloaded || null);
     else if (tab === 'wtb') await window.WtbUI.renderWtbView(view);
     else if (tab === 'blacklist') await window.BlacklistUI.renderBlacklistView(view, opts.query || '');
     else if (tab === 'wallet') await window.WalletUI.renderWalletView(view);
@@ -169,11 +184,16 @@
       }
     });
 
-    await setTab(initialTabFromUrl());
+    await setTab(initialTabFromUrl(), { orderId: parsePayOrderIdFromUrl() });
     if (deepProductId) {
       setTimeout(() => window.MallUI.openProductDetailModal(deepProductId), 120);
     }
     window.addEventListener('hashchange', () => {
+      const payId = parsePayOrderIdFromUrl();
+      if (payId) {
+        setTab('pay', { orderId: payId });
+        return;
+      }
       const pid = parseProductIdFromUrl();
       if (pid) window.MallUI.openProductDetailModal(pid);
     });

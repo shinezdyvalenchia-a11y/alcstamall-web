@@ -15,6 +15,8 @@
     alert: '<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9L2.5 17.5A2 2 0 004.2 20.5h15.6a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/>',
     bang: '<path d="M12 6v8M12 18h.01"/>',
     arrowRight: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+    arrowLeft: '<path d="M19 12H5M11 18l-6-6 6-6"/>',
+    download: '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 20h14"/>',
     arrowUpRight: '<path d="M7 17L17 7M8 7h9v9"/>',
     arrowUp: '<path d="M12 19V5M6 11l6-6 6 6"/>',
     send: '<path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/>',

@@ -29,8 +29,8 @@
   --radius-lg: 18px;
   --radius-md: 14px;
   --radius-pill: 999px;
-  --blur-glass: 14px;
-  --shadow-glass: 0 14px 32px rgba(0, 0, 0, 0.36);
+  --blur-glass: 8px;
+  --shadow-glass: 0 12px 26px rgba(0, 0, 0, 0.34);
   --font-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-body: 'Inter', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font: var(--font-body);
@@ -368,11 +368,11 @@ dialog.glass-dialog {
   margin: auto; width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 32px);
   overflow-y: auto; padding: 22px; color: var(--text-main);
   background: rgba(11, 16, 28, 0.92); border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: var(--radius-xl); box-shadow: 0 30px 70px rgba(0, 0, 0, 0.65), var(--glass-inner);
-  backdrop-filter: blur(26px); -webkit-backdrop-filter: blur(26px);
+  border-radius: var(--radius-xl); box-shadow: 0 24px 56px rgba(0, 0, 0, 0.62), var(--glass-inner);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
 }
 dialog.glass-dialog:modal { overscroll-behavior: contain; }
-dialog.glass-dialog::backdrop { background: rgba(4, 7, 15, 0.68); backdrop-filter: blur(6px); overflow: hidden; overscroll-behavior: contain; }
+dialog.glass-dialog::backdrop { background: rgba(4, 7, 15, 0.72); backdrop-filter: blur(3px); overflow: hidden; overscroll-behavior: contain; }
 dialog.glass-dialog.dialog-danger { background: rgba(38, 12, 16, 0.95); border-color: rgba(239, 68, 68, 0.68); }
 
 .mobile-dock { display: none; }
@@ -822,6 +822,19 @@ dialog.detail-dialog {
   font-size: 0.76rem;
   color: var(--text-muted);
 }
+.pay-shell { max-width: 560px; margin: 0 auto; }
+.pay-card { padding: 24px; }
+.pay-qr-frame {
+  background: #ffffff;
+  padding: 14px;
+  border-radius: 18px;
+  max-width: 270px;
+  margin: 0 auto 12px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.36);
+  text-align: center;
+}
+.pay-qr-frame img { width: 100%; height: auto; display: block; border-radius: 8px; }
+.pay-qr-cap { color: #0f172a; font-size: 0.73rem; font-weight: 700; margin-top: 8px; line-height: 1.35; }
 dialog.legal-dialog { width: min(640px, calc(100vw - 24px)); }
 .legal-body { display: grid; gap: 10px; font-size: 0.86rem; color: var(--text-muted); line-height: 1.65; }
 .legal-body h4 { font-size: 0.92rem; color: var(--text-main); margin-top: 6px; }

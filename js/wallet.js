@@ -110,6 +110,19 @@
     });
   }
 
+  function orderStatusMeta(st) {
+    const map = {
+      WAITING_PAYMENT: ['Belum Dibayar', 'badge-warning'],
+      PAID_PROCESSING: ['Sedang Diproses', 'badge-instant'],
+      SUCCESS: ['Berhasil', 'badge-live'],
+      CANCELLED: ['Dibatalkan', 'badge-danger'],
+      EXPIRED: ['Kedaluwarsa', 'badge-danger'],
+      FAILED_REFUNDED: ['Gagal (Saldo Kembali)', 'badge-danger'],
+      PERLU_CEK_ADMIN: ['Menunggu Verifikasi', 'badge-warning']
+    };
+    return map[st] || [st || '-', ''];
+  }
+
   async function renderWalletView(container) {
     const me = await refreshMe();
     if (!me) {
@@ -117,10 +130,40 @@
     }
 
     let ewalletProducts = [];
-    try {
-      const pr = await request('/api/products?group=E-Wallet&limit=50');
-      ewalletProducts = (pr.items || pr.products || []).filter((p) => p.sell_price > 0);
-    } catch {}
+    let pendingOrders = [];
+    const [prodRes, ordRes] = await Promise.allSettled([
+      request('/api/products?group=E-Wallet&limit=50'),
+      request('/api/orders')
+    ]);
+    if (prodRes.status === 'fulfilled') {
+      ewalletProducts = (prodRes.value.items || prodRes.value.products || []).filter((p) => p.sell_price > 0);
+    }
+    if (ordRes.status === 'fulfilled') {
+      pendingOrders = (ordRes.value.orders || []).filter((o) => o.status === 'WAITING_PAYMENT');
+    }
+
+    const pendingHtml = pendingOrders.length ? `
+      <div class="glass" style="padding:18px;margin-bottom:16px;border-color:rgba(251,191,36,0.42)">
+        <div class="flex items-center justify-between gap-2 wrap" style="margin-bottom:10px">
+          <h3 style="font-size:1.02rem;font-weight:800">Tagihan Belum Dibayar (${pendingOrders.length})</h3>
+          <span class="pill-badge badge-warning">Menunggu Pembayaran</span>
+        </div>
+        <div style="display:grid;gap:8px">
+          ${pendingOrders.map((o) => `
+            <div class="glass-soft flex items-center justify-between gap-3 wrap" style="padding:12px 14px">
+              <div style="min-width:0">
+                <div class="text-sm" style="font-weight:700">${esc(o.product_name || 'Deposit Saldo Alcsta')}</div>
+                <div class="text-xs muted tabular">${esc(o.order_id)} | Total: <strong style="color:var(--text-main)">${formatRp(o.total_bayar)}</strong></div>
+              </div>
+              <div class="flex gap-2 wrap">
+                <button type="button" class="btn btn-primary btn-sm" data-pay-order="${esc(o.order_id)}">Bayar Sekarang</button>
+                <button type="button" class="btn btn-danger btn-sm" data-cancel-order="${esc(o.order_id)}">Batalkan</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    ` : '';
 
     const ledgerRows = (me.ledger || []).map((l) => `
       <tr>
@@ -140,7 +183,7 @@
           <div class="text-xs muted" style="margin-top:4px">1 Alcsta = Rp 1 | Akun: ${esc(me.user.username)}</div>
         </div>
         <div class="glass stat-card">
-          <div class="text-xs muted">Deposit melalui QRIS Otomatis</div>
+          <div class="text-xs muted">Deposit melalui QRIS Instan</div>
           <form id="dep-form" class="flex gap-2" style="margin-top:10px">
             <input name="amount" class="input tabular" type="number" min="1000" step="100" value="10000" required>
             <button class="btn btn-primary" type="submit">Isi Saldo</button>
@@ -154,6 +197,8 @@
           <button id="logout-btn" class="btn btn-danger btn-sm">${Icons.svg('logout')} Keluar</button>
         </div>
       </div>
+
+      ${pendingHtml}
 
       <div class="grid-2" style="margin-bottom:16px;align-items:start">
         <div class="glass" style="padding:20px">
@@ -212,6 +257,26 @@
       </div>
     `;
 
+    container.querySelectorAll('[data-pay-order]').forEach((b) => {
+      b.addEventListener('click', () => window.AlcstaApp?.setTab('pay', { orderId: b.dataset.payOrder }));
+    });
+    container.querySelectorAll('[data-cancel-order]').forEach((b) => {
+      b.addEventListener('click', async () => {
+        b.disabled = true;
+        b.textContent = 'Membatalkan...';
+        try {
+          await request(`/api/orders/${encodeURIComponent(b.dataset.cancelOrder)}/cancel`, { method: 'POST' });
+          window.AlcstaApp?.refreshSlotPill?.();
+          toast('Tagihan dibatalkan dan slot pembayaran dilepaskan.', 'success');
+          renderWalletView(container);
+        } catch (err) {
+          toast(err.message, 'error');
+          b.disabled = false;
+          b.textContent = 'Batalkan';
+        }
+      });
+    });
+
     container.querySelector('#logout-btn').addEventListener('click', async () => {
       try { await request('/api/auth/logout', { method: 'POST' }); } catch {}
       setToken('');
@@ -225,7 +290,7 @@
       const formEl = e.currentTarget;
       const btn = formEl.querySelector('button[type="submit"]');
       const amount = Number(new FormData(formEl).get('amount'));
-      if (btn) { btn.disabled = true; btn.textContent = 'Memuat QRIS...'; }
+      if (btn) { btn.disabled = true; btn.textContent = 'Menyiapkan...'; }
       try {
         const res = await request('/api/wallet/deposit', {
           method: 'POST',
@@ -274,10 +339,12 @@
     });
   }
 
+  let activeOrderFilter = 'ALL';
+
   async function renderOrdersView(container) {
     container.innerHTML = `
       <div class="glass" style="padding:20px;margin-bottom:16px">
-        <h2 style="font-size:1.25rem;font-weight:800;margin-bottom:8px">Pelacakan Pesanan (Nomor Referensi / Akun)</h2>
+        <h2 style="font-size:1.25rem;font-weight:800;margin-bottom:8px">Lacak Pesanan &amp; Tagihan</h2>
         <form id="track-order-form" class="flex gap-2">
           <input name="order_id" class="input tabular" placeholder="Masukkan ID Pesanan (ORD-... atau DEP-...)" required>
           <button class="btn btn-primary" type="submit">${Icons.svg('search')} Periksa</button>
@@ -285,7 +352,7 @@
         <div id="track-order-res" style="margin-top:12px"></div>
       </div>
       <div id="my-orders-box" class="glass" style="padding:20px">
-        <div class="text-sm muted">Memuat daftar pesanan Anda...</div>
+        <div class="text-sm muted">Memuat riwayat pesanan Anda...</div>
       </div>
     `;
 
@@ -296,18 +363,38 @@
       try {
         const r = await request(`/api/orders/${encodeURIComponent(oid)}`);
         const o = r.order;
+        const [stLabel, stCls] = orderStatusMeta(o.status);
         box.innerHTML = `
           <div class="glass-soft" style="padding:14px;display:grid;gap:8px">
             <div class="flex items-center justify-between gap-2 wrap">
               <strong class="tabular">${esc(o.order_id)}</strong>
-              <span class="pill-badge">${esc(o.status)}</span>
+              <span class="pill-badge ${stCls}">${esc(stLabel)}</span>
             </div>
             <div class="text-sm">${esc(o.product_name)} — <strong class="tabular">${formatRp(o.total_bayar)}</strong></div>
-            ${o.sn_ref ? `<div class="text-sm tabular"><strong>SN / Referensi:</strong> ${esc(o.sn_ref)}</div>` : ''}
+            ${o.sn_ref ? `<div class="text-sm tabular"><strong>Referensi:</strong> ${esc(o.sn_ref)}</div>` : ''}
             ${o.delivery_result ? `<div class="text-sm" style="color:var(--emerald)">${esc(o.delivery_result)}</div>` : ''}
+            ${o.status === 'WAITING_PAYMENT' ? `
+              <div class="flex gap-2 wrap" style="margin-top:4px">
+                <button type="button" class="btn btn-primary btn-sm" id="track-pay-btn">Lanjutkan Pembayaran</button>
+                <button type="button" class="btn btn-danger btn-sm" id="track-cancel-btn">Batalkan Tagihan</button>
+              </div>
+            ` : ''}
             <div id="track-review-slot"></div>
           </div>
         `;
+        box.querySelector('#track-pay-btn')?.addEventListener('click', () => window.AlcstaApp?.setTab('pay', { orderId: o.order_id }));
+        box.querySelector('#track-cancel-btn')?.addEventListener('click', async (ev) => {
+          ev.currentTarget.disabled = true;
+          try {
+            await request(`/api/orders/${encodeURIComponent(o.order_id)}/cancel`, { method: 'POST' });
+            window.AlcstaApp?.refreshSlotPill?.();
+            toast('Tagihan dibatalkan.', 'success');
+            renderOrdersView(container);
+          } catch (err) {
+            toast(err.message, 'error');
+            ev.currentTarget.disabled = false;
+          }
+        });
         const revSlot = box.querySelector('#track-review-slot');
         if (r.can_review && revSlot) {
           revSlot.innerHTML = window.MallUI.buildReviewFormHtml(o.order_id, o.target_input || '');
@@ -322,43 +409,97 @@
 
     const myBox = container.querySelector('#my-orders-box');
     if (!getToken()) {
-      myBox.innerHTML = `<div class="text-sm muted">Silakan masuk melalui tab Dompet untuk melihat seluruh riwayat pesanan akun Anda.</div>`;
+      myBox.innerHTML = `<div class="text-sm muted">Silakan masuk melalui tab Dompet untuk melihat seluruh riwayat pesanan dan tagihan belum dibayar.</div>`;
       return;
     }
     try {
       const r = await request('/api/orders');
-      const ordersList = r.orders || [];
-      const rows = ordersList.map((o) => `
-        <tr>
-          <td class="tabular"><strong>${esc(o.order_id)}</strong><div class="text-xs muted">${esc(o.created_at)}</div></td>
-          <td>${esc(o.product_name)}</td>
-          <td class="tabular">${formatRp(o.total_bayar)}</td>
-          <td><span class="pill-badge">${esc(o.status)}</span></td>
-          <td class="text-xs">
-            ${esc(o.delivery_result || o.sn_ref || '-')}
-            ${o.can_review ? `<div style="margin-top:6px"><button type="button" class="btn btn-primary btn-sm" data-open-review="${esc(o.order_id)}" data-open-target="${esc(o.target_input || '')}">Beri Penilaian</button></div>` : ''}
-          </td>
-        </tr>
-      `).join('');
-      myBox.innerHTML = `
-        <h3 style="font-size:1.05rem;font-weight:800;margin-bottom:10px">Riwayat Pesanan Saya</h3>
-        <div id="hist-review-box" style="margin-bottom:12px"></div>
-        <div class="table-wrap">
-          <table class="glass-table">
-            <thead><tr><th>ID</th><th>Produk</th><th>Total</th><th>Status</th><th>Hasil / Penilaian</th></tr></thead>
-            <tbody>${rows || `<tr><td colspan="5" class="muted">Belum terdapat riwayat pesanan.</td></tr>`}</tbody>
-          </table>
-        </div>
-      `;
-      myBox.querySelectorAll('[data-open-review]').forEach((b) => {
-        b.addEventListener('click', () => {
-          const slot = myBox.querySelector('#hist-review-box');
-          if (!slot) return;
-          slot.innerHTML = window.MallUI.buildReviewFormHtml(b.dataset.openReview, b.dataset.openTarget);
-          window.MallUI.bindReviewForm(slot, b.dataset.openReview, () => renderOrdersView(container));
-          slot.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      const allOrders = r.orders || [];
+      const unpaidCnt = allOrders.filter((o) => o.status === 'WAITING_PAYMENT').length;
+
+      const paintOrdersList = () => {
+        const filtered = allOrders.filter((o) => {
+          if (activeOrderFilter === 'ALL') return true;
+          if (activeOrderFilter === 'CANCELLED') return o.status === 'CANCELLED' || o.status === 'EXPIRED' || o.status === 'FAILED_REFUNDED';
+          return o.status === activeOrderFilter;
         });
-      });
+
+        const rows = filtered.map((o) => {
+          const [stLabel, stCls] = orderStatusMeta(o.status);
+          const isWait = o.status === 'WAITING_PAYMENT';
+          return `
+            <tr>
+              <td class="tabular"><strong>${esc(o.order_id)}</strong><div class="text-xs muted">${esc(o.created_at)}</div></td>
+              <td>${esc(o.product_name)}</td>
+              <td class="tabular">${formatRp(o.total_bayar)}</td>
+              <td><span class="pill-badge ${stCls}">${esc(stLabel)}</span></td>
+              <td class="text-xs">
+                ${isWait ? `
+                  <div class="flex gap-2 wrap">
+                    <button type="button" class="btn btn-primary btn-sm" data-pay-order="${esc(o.order_id)}">Bayar</button>
+                    <button type="button" class="btn btn-danger btn-sm" data-cancel-order="${esc(o.order_id)}">Batalkan</button>
+                  </div>
+                ` : `
+                  ${esc(o.delivery_result || o.sn_ref || '-')}
+                  ${o.can_review ? `<div style="margin-top:6px"><button type="button" class="btn btn-primary btn-sm" data-open-review="${esc(o.order_id)}" data-open-target="${esc(o.target_input || '')}">Beri Penilaian</button></div>` : ''}
+                `}
+              </td>
+            </tr>
+          `;
+        }).join('');
+
+        myBox.innerHTML = `
+          <div class="flex items-center justify-between gap-2 wrap" style="margin-bottom:10px">
+            <h3 style="font-size:1.05rem;font-weight:800">Riwayat Pesanan &amp; Tagihan</h3>
+            <div class="chips-row">
+              <button type="button" class="chip chip-sm ${activeOrderFilter === 'ALL' ? 'active' : ''}" data-ord-filter="ALL">Semua (${allOrders.length})</button>
+              <button type="button" class="chip chip-sm ${activeOrderFilter === 'WAITING_PAYMENT' ? 'active' : ''}" data-ord-filter="WAITING_PAYMENT">Belum Dibayar (${unpaidCnt})</button>
+              <button type="button" class="chip chip-sm ${activeOrderFilter === 'SUCCESS' ? 'active' : ''}" data-ord-filter="SUCCESS">Berhasil</button>
+              <button type="button" class="chip chip-sm ${activeOrderFilter === 'CANCELLED' ? 'active' : ''}" data-ord-filter="CANCELLED">Dibatalkan</button>
+            </div>
+          </div>
+          <div id="hist-review-box" style="margin-bottom:12px"></div>
+          <div class="table-wrap">
+            <table class="glass-table">
+              <thead><tr><th>ID</th><th>Produk</th><th>Total</th><th>Status</th><th>Aksi / Hasil</th></tr></thead>
+              <tbody>${rows || `<tr><td colspan="5" class="muted">Tidak ada pesanan pada filter ini.</td></tr>`}</tbody>
+            </table>
+          </div>
+        `;
+
+        myBox.querySelectorAll('[data-ord-filter]').forEach((b) => {
+          b.addEventListener('click', () => { activeOrderFilter = b.dataset.ordFilter; paintOrdersList(); });
+        });
+        myBox.querySelectorAll('[data-pay-order]').forEach((b) => {
+          b.addEventListener('click', () => window.AlcstaApp?.setTab('pay', { orderId: b.dataset.payOrder }));
+        });
+        myBox.querySelectorAll('[data-cancel-order]').forEach((b) => {
+          b.addEventListener('click', async () => {
+            b.disabled = true;
+            b.textContent = 'Membatalkan...';
+            try {
+              await request(`/api/orders/${encodeURIComponent(b.dataset.cancelOrder)}/cancel`, { method: 'POST' });
+              window.AlcstaApp?.refreshSlotPill?.();
+              toast('Tagihan dibatalkan dan slot pembayaran dilepaskan.', 'success');
+              renderOrdersView(container);
+            } catch (err) {
+              toast(err.message, 'error');
+              b.disabled = false;
+              b.textContent = 'Batalkan';
+            }
+          });
+        });
+        myBox.querySelectorAll('[data-open-review]').forEach((b) => {
+          b.addEventListener('click', () => {
+            const slot = myBox.querySelector('#hist-review-box');
+            if (!slot) return;
+            slot.innerHTML = window.MallUI.buildReviewFormHtml(b.dataset.openReview, b.dataset.openTarget);
+            window.MallUI.bindReviewForm(slot, b.dataset.openReview, () => renderOrdersView(container));
+            slot.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          });
+        });
+      };
+      paintOrdersList();
     } catch (err) {
       myBox.innerHTML = `<div class="text-sm muted">${esc(err.message)}</div>`;
     }
